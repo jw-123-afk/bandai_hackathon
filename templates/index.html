@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ProcurePilot</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </head>
+  <body>
+    <nav class="navbar navbar-expand-lg bg-white border-bottom">
+      <div class="container">
+        <span class="navbar-brand fw-semibold">ProcurePilot</span>
+        <span class="navbar-text text-muted small">Band Multi-Agent Procurement Approval</span>
+      </div>
+    </nav>
+
+    <main class="container py-4">
+      <section class="page-header mb-4">
+        <div>
+          <p class="eyebrow mb-1">Procurement command center</p>
+          <h1 class="h3 mb-1">Enterprise approval workflow</h1>
+          <p class="text-muted mb-0">Rule-based agents coordinate through Band and leave a structured audit trail for every decision.</p>
+        </div>
+        <div class="header-metric">
+          <span class="metric-value">5</span>
+          <span class="metric-label">Active agents</span>
+        </div>
+      </section>
+
+      <div class="row g-4 align-items-start">
+        <div class="col-lg-5">
+          <section class="panel">
+            <div class="section-title">
+              <div>
+                <p class="eyebrow mb-1">Intake</p>
+                <h2 class="h5 mb-0">Enterprise Procurement Request</h2>
+              </div>
+              <span class="badge rounded-pill text-bg-primary-subtle text-primary-emphasis">Rule-based</span>
+            </div>
+
+            <form method="post" class="vstack gap-3" id="procurement-form">
+              <div>
+                <label class="form-label" for="department">Department</label>
+                <input class="form-control" id="department" name="department" required value="{{ request_data.department if request_data else 'Engineering' }}">
+              </div>
+
+              <div>
+                <label class="form-label" for="item_name">Item or Service</label>
+                <input class="form-control" id="item_name" name="item_name" required value="{{ request_data.item_name if request_data else 'Cloud observability platform' }}">
+              </div>
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label" for="category">Category</label>
+                  <select class="form-select" id="category" name="category">
+                    {% for category in ['Hardware', 'Software', 'Professional Services', 'Office Supplies', 'Travel'] %}
+                      <option value="{{ category }}" {% if request_data and request_data.category == category %}selected{% endif %}>{{ category }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="quote_attached">Quote Attached</label>
+                  <select class="form-select" id="quote_attached" name="quote_attached">
+                    <option value="yes" {% if request_data and request_data.quote_attached == 'yes' %}selected{% endif %}>Yes</option>
+                    <option value="no" {% if request_data and request_data.quote_attached == 'no' %}selected{% endif %}>No</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label" for="amount">Amount USD</label>
+                  <input class="form-control" id="amount" name="amount" type="number" min="0" step="0.01" required value="{{ request_data.amount if request_data else '18000' }}">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="department_budget">Department Budget USD</label>
+                  <input class="form-control" id="department_budget" name="department_budget" type="number" min="0" step="0.01" required value="{{ request_data.department_budget if request_data else '50000' }}">
+                </div>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label" for="vendor_name">Vendor</label>
+                  <input class="form-control" id="vendor_name" name="vendor_name" required value="{{ request_data.vendor_name if request_data else 'Northstar Systems' }}">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="vendor_status">Vendor Status</label>
+                  <select class="form-select" id="vendor_status" name="vendor_status">
+                    {% for status in ['approved', 'conditional', 'new'] %}
+                      <option value="{{ status }}" {% if request_data and request_data.vendor_status == status %}selected{% endif %}>{{ status|title }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="form-label" for="vendor_country">Vendor Country</label>
+                <input class="form-control" id="vendor_country" name="vendor_country" required value="{{ request_data.vendor_country if request_data else 'United States' }}">
+              </div>
+
+              <div>
+                <label class="form-label" for="business_justification">Business Justification</label>
+                <textarea class="form-control" id="business_justification" name="business_justification" rows="3" required>{{ request_data.business_justification if request_data else 'Needed to centralize operational logs and reduce incident response time.' }}</textarea>
+              </div>
+
+              <button class="btn btn-primary w-100" id="submit-button" type="submit">Run Approval Workflow</button>
+            </form>
+          </section>
+        </div>
+
+        <div class="col-lg-7">
+          {% if result %}
+            {% set decision_class = 'success' if result.decision == 'Approved' else 'danger' if result.decision == 'Rejected' else 'warning' %}
+            {% set risk_class = 'danger' if result.risk_level == 'high' else 'warning' if result.risk_level == 'medium' else 'success' %}
+
+            <section class="workflow-strip mb-4" aria-label="Approval workflow status">
+              {% set stages = [
+                ('Request', 'Submitted'),
+                ('Triage', 'Classified'),
+                ('Budget', 'Analyzed'),
+                ('Vendor', 'Scored'),
+                ('Compliance', 'Checked'),
+                ('Decision', result.decision)
+              ] %}
+              {% for stage, label in stages %}
+                <div class="workflow-step {{ 'workflow-decision-' ~ decision_class if loop.last else 'workflow-complete' }}">
+                  <span>{{ loop.index }}</span>
+                  <strong>{{ stage }}</strong>
+                  <small>{{ label }}</small>
+                </div>
+              {% endfor %}
+            </section>
+
+            <section class="dashboard-grid">
+              <article class="dashboard-card final-card border-top border-4 border-{{ decision_class }}">
+                <div class="card-kicker">Final Decision</div>
+                <div class="d-flex align-items-start justify-content-between gap-3">
+                  <div>
+                    <div class="display-6 fw-semibold decision-text">{{ result.decision }}</div>
+                    <span class="badge rounded-pill text-bg-{{ decision_class }}">{{ result.risk_level|title }} Risk</span>
+                  </div>
+                  <div class="decision-icon decision-icon-{{ decision_class }}">
+                    {{ 'OK' if result.decision == 'Approved' else '!' if result.decision == 'Rejected' else 'M' }}
+                  </div>
+                </div>
+                <ul class="reason-list mt-3 mb-0">
+                  {% for reason in result.reasons %}
+                    <li>{{ reason }}</li>
+                  {% endfor %}
+                </ul>
+              </article>
+
+              <article class="dashboard-card risk-card border-top border-4 border-{{ risk_class }}">
+                <div class="card-kicker">Composite Risk Score</div>
+                <div class="risk-score-row">
+                  <div>
+                    <span class="risk-score-large">{{ result.risk_score }}</span>
+                    <span class="risk-score-total">/100</span>
+                  </div>
+                  <span class="badge rounded-pill text-bg-{{ risk_class }}">{{ result.risk_level|title }}</span>
+                </div>
+                <div class="progress risk-progress mt-3" role="progressbar" aria-label="Risk score" aria-valuenow="{{ result.risk_score }}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="progress-bar bg-{{ risk_class }}" style="width: {{ result.risk_score }}%"></div>
+                </div>
+                <div class="small text-muted mt-3">Weighted from budget, vendor, and compliance agent scores.</div>
+              </article>
+            </section>
+
+            <section class="band-panel mt-4">
+              <div class="section-title mb-3">
+                <div>
+                  <p class="eyebrow mb-1">Band collaboration layer</p>
+                  <h2 class="h5 mb-0">Central message room for this request</h2>
+                </div>
+                <span class="badge rounded-pill text-bg-light">{{ timeline|length }} messages</span>
+              </div>
+              <div class="channel-box">
+                <span class="text-muted">Channel</span>
+                <code>{{ channel }}</code>
+              </div>
+              <div class="row g-3 mt-1">
+                <div class="col-md-4">
+                  <div class="band-step">
+                    <span class="step-number">1</span>
+                    <strong>Request posted</strong>
+                    <span>ProcurePilot opens a request-specific room.</span>
+                  </div>
+                </div>
+                <div class="col-md-4">
+                  <div class="band-step">
+                    <span class="step-number">2</span>
+                    <strong>Agents read context</strong>
+                    <span>Each agent reads previous structured messages before acting.</span>
+                  </div>
+                </div>
+                <div class="col-md-4">
+                  <div class="band-step">
+                    <span class="step-number">3</span>
+                    <strong>Decision recorded</strong>
+                    <span>The final decision is posted back to the same room.</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          {% else %}
+            <section class="empty-state">
+              <h2 class="h4">Ready for approval review</h2>
+              <p class="text-muted mb-0">Submit a request to watch the rule-based agents coordinate through Band.</p>
+            </section>
+          {% endif %}
+
+          <section class="agent-board mt-4">
+            <div class="section-title mb-3">
+              <div>
+                <p class="eyebrow mb-1">Agent workspace</p>
+                <h2 class="h5 mb-0">Specialized reviewers</h2>
+              </div>
+              <span class="badge rounded-pill text-bg-light">Rule engine</span>
+            </div>
+            <div class="agent-grid">
+              {% set agent_names = ['Triage Agent', 'Budget Analysis Agent', 'Vendor Risk Agent', 'Compliance Review Agent', 'Decision Agent'] %}
+              {% for agent_name in agent_names %}
+                {% set completed = timeline|selectattr('agent', 'equalto', agent_name)|list|length > 0 %}
+                <div class="agent-tile {{ 'agent-complete' if completed else '' }}">
+                  <span class="agent-pulse"></span>
+                  <strong>{{ agent_name }}</strong>
+                  <small>{{ 'Posted to Band' if completed else 'Waiting for request' }}</small>
+                </div>
+              {% endfor %}
+            </div>
+          </section>
+
+          <section class="timeline-panel mt-4">
+            <div class="timeline-toolbar mb-3">
+              <div>
+                <h2 class="h5 mb-1">Band Collaboration Timeline</h2>
+                <span class="text-muted small">{{ timeline|length }} structured messages in this request room</span>
+              </div>
+              <div class="timeline-actions">
+                <input class="form-control form-control-sm" id="timeline-search" type="search" placeholder="Search timeline" aria-label="Search timeline">
+                <button class="btn btn-sm btn-outline-secondary" id="collapse-payloads" type="button">Hide Payloads</button>
+                <button class="btn btn-sm btn-outline-primary" id="expand-payloads" type="button">Show Payloads</button>
+              </div>
+            </div>
+            <div class="timeline-filters mb-3" aria-label="Timeline filters">
+              <button class="filter-chip active" type="button" data-filter="all">All</button>
+              <button class="filter-chip" type="button" data-filter="triage">Triage</button>
+              <button class="filter-chip" type="button" data-filter="budget">Budget</button>
+              <button class="filter-chip" type="button" data-filter="vendor">Vendor</button>
+              <button class="filter-chip" type="button" data-filter="compliance">Compliance</button>
+              <button class="filter-chip" type="button" data-filter="decision">Decision</button>
+            </div>
+
+            {% if timeline %}
+              <div class="timeline">
+                {% for message in timeline %}
+                  {% set payload = message.payload %}
+                  {% set status = payload.decision if message.type == 'decision.finalized' else payload.status if payload.status is defined else payload.triage_status if payload.triage_status is defined else 'completed' %}
+                  {% set score = payload.risk_score if payload.risk_score is defined else payload.budget_risk_score if payload.budget_risk_score is defined else payload.vendor_risk_score if payload.vendor_risk_score is defined else payload.compliance_risk_score if payload.compliance_risk_score is defined else none %}
+                  {% set status_class = 'danger' if status in ['Rejected', 'blocked', 'needs_information'] else 'warning' if status in ['Need Manager Approval', 'review_required'] else 'success' %}
+                  <article class="timeline-item" data-agent="{{ message.agent|lower }}" data-type="{{ message.type|lower }}" data-status="{{ status|lower }}">
+                    <div class="timeline-dot timeline-dot-{{ status_class }}"></div>
+                    <div class="timeline-card">
+                      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div>
+                          <div class="fw-semibold">{{ message.agent }}</div>
+                          <div class="small text-muted">{{ message.type }}</div>
+                        </div>
+                        <div class="timeline-meta">
+                          {% if score is not none %}
+                            <span class="badge rounded-pill text-bg-light">Risk {{ score }}</span>
+                          {% endif %}
+                          <span class="badge rounded-pill text-bg-{{ status_class }}">{{ status|replace('_', ' ')|title }}</span>
+                          <time class="small text-muted">{{ message.timestamp[:19].replace('T', ' ') }} UTC</time>
+                        </div>
+                      </div>
+                      {% if payload.summary is defined %}
+                        <p class="timeline-summary">{{ payload.summary }}</p>
+                      {% elif payload.findings is defined %}
+                        <p class="timeline-summary">{{ payload.findings[0] }}</p>
+                      {% elif payload.issues is defined %}
+                        <p class="timeline-summary">{{ payload.issues[0] }}</p>
+                      {% elif payload.reasons is defined %}
+                        <p class="timeline-summary">{{ payload.reasons[0] }}</p>
+                      {% elif payload.request is defined %}
+                        <p class="timeline-summary">{{ payload.request.department }} submitted {{ payload.request.item_name }} for review.</p>
+                      {% endif %}
+
+                      {% if payload.request is defined %}
+                        <div class="message-grid">
+                          <div class="message-field">
+                            <span>Department</span>
+                            <strong>{{ payload.request.department }}</strong>
+                          </div>
+                          <div class="message-field">
+                            <span>Amount</span>
+                            <strong>${{ '{:,.0f}'.format(payload.request.amount) }}</strong>
+                          </div>
+                          <div class="message-field">
+                            <span>Vendor</span>
+                            <strong>{{ payload.request.vendor_name }}</strong>
+                          </div>
+                          <div class="message-field">
+                            <span>Category</span>
+                            <strong>{{ payload.request.category }}</strong>
+                          </div>
+                        </div>
+                      {% endif %}
+
+                      {% if payload.findings is defined %}
+                        <div class="insight-list">
+                          {% for finding in payload.findings %}
+                            <div class="insight-item">{{ finding }}</div>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
+
+                      {% if payload.issues is defined %}
+                        <div class="insight-list">
+                          {% for issue in payload.issues %}
+                            <div class="insight-item">{{ issue }}</div>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
+
+                      {% if payload.reasons is defined %}
+                        <div class="insight-list">
+                          {% for reason in payload.reasons %}
+                            <div class="insight-item">{{ reason }}</div>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
+
+                      <div class="message-footer">
+                        <span>Posted to Band room</span>
+                        <span>{{ message.channel }}</span>
+                      </div>
+
+                      <details class="payload-details">
+                        <summary>View structured Band message</summary>
+                        <pre class="json-block">{{ message | tojson(indent=2) }}</pre>
+                      </details>
+                    </div>
+                  </article>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="timeline-empty">No Band messages yet.</div>
+            {% endif %}
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
